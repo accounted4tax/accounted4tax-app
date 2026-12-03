@@ -122,7 +122,7 @@ const ClientDetailsCard = {
     const group = (title, rows) => `<dl class="pm-dl"><dt class="pm-dl-title">${title}</dt>${rows.join('')}</dl>`;
     const isLtd = c.client_type === 'ltd';
     el.innerHTML = `
-      <div class="pm-card-head"><h3>Client details</h3><a class="btn btn-secondary btn-sm" href="#/clients/${c.id}/edit">Edit</a></div>
+      <div class="pm-card-head"><h3>Client details ${c.details_updated_by_client_at ? `<span class="pill pill-amber" style="font-size:11.5px;vertical-align:middle;" title="See Records → Changes to client details">Updated by client ${Fmt.date(c.details_updated_by_client_at)}</span>` : ''}</h3><a class="btn btn-secondary btn-sm" href="#/clients/${c.id}/edit">Edit</a></div>
       <div class="pm-grid-3">
         ${group('Personal', [row('Full name', c.full_name), row('Date of birth', c.date_of_birth, 'date'), row('NI number', c.ni_number), row('UTR', c.utr)])}
         ${group('Contact', [row('Email', c.email), row('Portal email', c.portal_email), row('Phone', c.phone), row('Address', c.address)])}
@@ -133,6 +133,7 @@ const ClientDetailsCard = {
       </div>
       <div class="pm-grid-3" style="margin-top:10px;">
         ${group('Practice', [row('Client since', c.client_since, 'date'), row('Source', c.referral_source || c.source)])}
+        ${!isLtd || c.self_employed_since || c.landlord_since ? group('Trading dates', [row('Self-employed since', c.self_employed_since, 'date'), row('Self-employment stopped', c.self_employed_stopped, 'date'), row('Landlord since', c.landlord_since, 'date'), row('Landlord stopped', c.landlord_stopped, 'date')]) : ''}
         ${c.notes_general ? `<div style="grid-column:span 2;"><div class="pm-dl-title">General notes</div><div style="white-space:pre-wrap;font-size:13px;">${Esc(c.notes_general)}</div></div>` : ''}
       </div>`;
   },
@@ -510,4 +511,25 @@ const pmServiceDeadline = (cs, client) => {
   if (/cis return/.test(n)) return { date: pmNextOf([-1, 0, 1].map(k => pmAddMonths(`${Y}-${String(today.getMonth() + 1).padStart(2, '0')}-19`, k))), why: 'monthly return due 19th' };
   if (/payroll submission|pension run/.test(n)) return { date: pmNextOf([-1, 0, 1].map(k => pmAddMonths(`${Y}-${String(today.getMonth() + 1).padStart(2, '0')}-19`, k))), why: 'EPS by 19th; FPS on or before payday' };
   return null;
+};
+
+
+/* ---------------- Records: every change to the client's details (PM or portal) ---------------- */
+const PmFieldLabels = { full_name: 'Full name', client_type: 'Client type', status: 'Status', email: 'Email', phone: 'Phone', address: 'Address', date_of_birth: 'Date of birth',
+  ni_number: 'NI number', utr: 'UTR', company_name: 'Company', crn: 'Company no.', ct_utr: 'CT UTR', paye_ref: 'PAYE ref', accounts_office_ref: 'Accounts office ref',
+  vat_number: 'VAT number', date_of_incorporation: 'Incorporated', year_end_date: 'Year end', confirmation_statement_date: 'Confirmation statement', client_since: 'Client since',
+  industry: 'Industry', trading_name: 'Trading name', referral_source: 'Referral source', portal_email: 'Portal email', self_employed_since: 'Self-employed since',
+  self_employed_stopped: 'Self-employment stopped', landlord_since: 'Landlord since', landlord_stopped: 'Landlord stopped' };
+const ClientDetailChangesPanel = {
+  async render(clientId, el) {
+    el.innerHTML = '<div class="pm-card-head"><h3>Changes to client details</h3></div><p class="muted-line">Loading…</p>';
+    const { data, error } = await sb.from('client_detail_changes').select('field,old_value,new_value,source,changed_at').eq('client_id', clientId).order('changed_at', { ascending: false }).limit(300);
+    if (error) { el.innerHTML = `<div class="pm-card-head"><h3>Changes to client details</h3></div><p class="page-error">Could not load: ${Esc(error.message)}</p>`; return; }
+    const v = (x, f) => x == null || x === '' ? '<span class="muted-line">empty</span>' : Esc(/^\d{4}-\d{2}-\d{2}$/.test(x) ? Fmt.date(x) : x);
+    const who = { client: '<span class="pill pill-amber">Client (portal)</span>', practice: '<span class="pill pill-grey">You (PM)</span>', system: '<span class="pill pill-grey">System</span>' };
+    el.innerHTML = `<div class="pm-card-head"><h3>Changes to client details</h3><span class="muted-line" style="font-size:12.5px;">Every change, by you or by the client in the portal</span></div>
+      ${(data || []).length ? `<table class="data-table" style="width:100%;font-size:13px;"><thead><tr><th>When</th><th>Field</th><th>From</th><th>To</th><th>By</th></tr></thead><tbody>
+        ${data.map(d => `<tr><td style="white-space:nowrap;">${Fmt.date(d.changed_at)} ${new Date(d.changed_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td><td>${Esc(PmFieldLabels[d.field] || d.field)}</td><td>${v(d.old_value)}</td><td>${v(d.new_value)}</td><td>${who[d.source] || Esc(d.source || '')}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="empty-state">No changes recorded yet (recording started 3 Dec 2026).</p>'}`;
+  },
 };
