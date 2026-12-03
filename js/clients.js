@@ -202,6 +202,7 @@ const ClientsPage = {
       <section class="pm-tab-panel" data-panel="records" hidden>
         <div class="pm-card" id="panel-approvals"></div>
         <div class="pm-card" id="panel-timeline"></div>
+        <div class="pm-card" id="panel-detail-changes"></div>
       </section>
 
       <section class="pm-tab-panel" data-panel="notes" hidden>
@@ -253,6 +254,7 @@ const ClientsPage = {
         const p = Object.create(ClientPortalPanel); p.onChange = refreshHeader;
         p.render(id, $('panel-approvals'), client, { sections: ['approvals'] }).then(refreshHeader);
         ClientTimelinePanel.render(id, $('panel-timeline'));
+        ClientDetailChangesPanel.render(id, $('panel-detail-changes'));
       } else if (k === 'notes') {
         ClientNotesPanel.render(id, $('panel-notes'), {});
       }
@@ -342,6 +344,10 @@ const ClientsPage = {
             ${this.field('date_of_birth', 'Date of birth', client.date_of_birth, 'date')}
             ${this.field('ni_number', 'NI number', client.ni_number, 'text')}
             ${this.field('utr', 'UTR (Self Assessment)', client.utr, 'text')}
+            ${this.field('self_employed_since', 'Self-employed since', client.self_employed_since, 'date')}
+            ${this.field('self_employed_stopped', 'Self-employment stopped', client.self_employed_stopped, 'date')}
+            ${this.field('landlord_since', 'Landlord since', client.landlord_since, 'date')}
+            ${this.field('landlord_stopped', 'Landlord stopped', client.landlord_stopped, 'date')}
           </div>
         </div>
 
