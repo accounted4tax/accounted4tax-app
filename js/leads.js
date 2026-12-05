@@ -160,6 +160,7 @@ const LeadsPage = {
   group: 'construction',
   status: 'to_print',
   area: 'in',
+  sortBy: 'newest',
   selected: new Set(),
 
   async render() {
@@ -170,10 +171,16 @@ const LeadsPage = {
       .eq('status', 'checked').order('date_of_creation', { ascending: false }).limit(3000);
     if (error) { el.innerHTML = `<div class="page-error">Could not load leads: ${Esc(error.message)}</div>`; return; }
     this.rows = (data || []).map(r => ({ ...r, formation: !!(r.ro_formation || r.dir_formation), miles: r.miles == null ? null : Number(r.miles) }));
-    // nearest to Hatfield first; no known location last
-    this.rows.sort((a, b) => (a.miles == null) - (b.miles == null) || (a.miles || 0) - (b.miles || 0) || String(a.company_name).localeCompare(b.company_name));
+    this.sortRows();
     this.selected = new Set();
     this.renderPage();
+  },
+
+  // newest: date formed (newest first), then nearest; nearest: distance first, then newest. No known location last.
+  sortRows() {
+    const near = (a, b) => (a.miles == null) - (b.miles == null) || (a.miles || 0) - (b.miles || 0);
+    const newest = (a, b) => String(b.date_of_creation || '').localeCompare(String(a.date_of_creation || ''));
+    this.rows.sort((a, b) => (this.sortBy === 'nearest' ? near(a, b) || newest(a, b) : newest(a, b) || near(a, b)) || String(a.company_name).localeCompare(b.company_name));
   },
 
   inGroup(r) {
@@ -207,6 +214,9 @@ const LeadsPage = {
         ${LEAD_GROUPS.map(g => `<button class="btn ${this.group === g.key ? 'btn-primary' : 'btn-secondary'}" style="margin-left:0" data-group="${g.key}">${g.label} <span class="pill pill-grey" style="margin-left:6px">${count(g.key)}</span></button>`).join('')}
       </div>
       <div class="page-toolbar" style="flex-wrap:wrap;gap:8px">
+        <select id="lead-sort" class="input input-select" aria-label="Sort">
+          ${[['newest', 'Newest first'], ['nearest', 'Nearest first']].map(([v, l]) => `<option value="${v}" ${this.sortBy === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
         <select id="lead-status" class="input input-select">
           ${[['to_print', 'To print'], ['printed', 'Printed'], ['replied', 'Replied'], ['opted_out', 'Opted out'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${this.status === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
@@ -215,6 +225,7 @@ const LeadsPage = {
       </div>
       ${this.group === 'formation' ? '<p style="margin:0 0 12px;font-size:13px;color:#8A5A00;background:#FFF6E5;padding:10px 12px;border-radius:8px">These companies use a formation-agent or virtual-office address, so a letter may be forwarded late, charged to the director, or not passed on. Print them only if you want to.</p>' : ''}
       <div id="leads-table"></div>`;
+    document.getElementById('lead-sort').addEventListener('change', (e) => { this.sortBy = e.target.value; this.sortRows(); this.renderTable(); });
     el.querySelectorAll('[data-area]').forEach(b => b.addEventListener('click', () => { this.area = b.dataset.area; this.selected = new Set(); this.renderPage(); }));
     el.querySelectorAll('[data-group]').forEach(b => b.addEventListener('click', () => { this.group = b.dataset.group; this.selected = new Set(); this.renderPage(); }));
     document.getElementById('lead-status').addEventListener('change', (e) => { this.status = e.target.value; this.selected = new Set(); this.renderPage(); });
