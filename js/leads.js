@@ -1,4 +1,5 @@
 // Accounted4Tax Practice Manager — Leads (new companies with a Romanian director, from Companies House)
+// Source tabs (Companies House | Mileage Tracker) live in js/mileage-leads.js.
 // Data: view ch_report_rows (filled by the ch-romanian-leads Edge Function). Admin-only (RLS).
 // Letters: Romanian, one A4 page each, address placed for a DL window envelope, QR code to
 //   https://www.accounted4tax.co.uk/discutie/?c=CODE&g=c|t|o  (the booking form).
@@ -165,7 +166,9 @@ const LeadsPage = {
 
   async render() {
     const el = App.content();
-    el.innerHTML = `<div class="page-loading">Loading leads…</div>`;
+    LeadSources.loadCounts().then(() => { const t = el.querySelector('[role="tablist"]'); if (t) { t.outerHTML = LeadSources.tabs(); LeadSources.bind(el); } }).catch(() => {});
+    if (LeadSources.active === 'mileage') return MileageLeads.render();
+    el.innerHTML = LeadSources.tabs() + `<div class="page-loading">Loading leads…</div>`;
     const { data, error } = await sb.from('ch_report_rows')
       .select('company_number,company_name,date_of_creation,sic_codes,registered_office,romanian_directors,letter_code,letter_group,printed_at,responded_at,opted_out_at,client_id,ro_formation,dir_formation,status,miles,in_area,loc_postcode')
       .eq('status', 'checked').order('date_of_creation', { ascending: false }).limit(3000);
@@ -203,7 +206,7 @@ const LeadsPage = {
   renderPage() {
     const el = App.content();
     const count = (g) => this.rows.filter(r => (g === 'formation' ? r.formation : !r.formation && (r.letter_group || 'other') === g) && this.inArea(r) && this.statusOf(r) === 'to_print').length;
-    el.innerHTML = `
+    el.innerHTML = LeadSources.tabs() + `
       <p style="margin:0 0 14px;color:#4A5568;font-size:14px">New companies with a Romanian director, from Companies House. Print the letters for each group, post them, then mark them as printed. Replies from the QR form appear here and as new clients.</p>
       <div class="page-toolbar" style="flex-wrap:wrap;gap:8px;align-items:center">
         <span style="font-size:13px;font-weight:600;color:#4A5568">Area:</span>
@@ -225,6 +228,7 @@ const LeadsPage = {
       </div>
       ${this.group === 'formation' ? '<p style="margin:0 0 12px;font-size:13px;color:#8A5A00;background:#FFF6E5;padding:10px 12px;border-radius:8px">These companies use a formation-agent or virtual-office address, so a letter may be forwarded late, charged to the director, or not passed on. Print them only if you want to.</p>' : ''}
       <div id="leads-table"></div>`;
+    LeadSources.bind(el);
     document.getElementById('lead-sort').addEventListener('change', (e) => { this.sortBy = e.target.value; this.sortRows(); this.renderTable(); });
     el.querySelectorAll('[data-area]').forEach(b => b.addEventListener('click', () => { this.area = b.dataset.area; this.selected = new Set(); this.renderPage(); }));
     el.querySelectorAll('[data-group]').forEach(b => b.addEventListener('click', () => { this.group = b.dataset.group; this.selected = new Set(); this.renderPage(); }));
