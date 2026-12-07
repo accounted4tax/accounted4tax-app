@@ -172,6 +172,7 @@ const LeadsPage = {
     const { data, error } = await sb.from('ch_report_rows')
       .select('company_number,company_name,date_of_creation,sic_codes,registered_office,romanian_directors,letter_code,letter_group,printed_at,responded_at,opted_out_at,client_id,ro_formation,dir_formation,status,miles,in_area,loc_postcode')
       .eq('status', 'checked').order('date_of_creation', { ascending: false }).limit(3000);
+    if (LeadSources.active !== 'ch' || !location.hash.startsWith('#/leads')) return; // tab changed (or page left) while loading – don't draw over it
     if (error) { el.innerHTML = `<div class="page-error">Could not load leads: ${Esc(error.message)}</div>`; return; }
     this.rows = (data || []).map(r => ({ ...r, formation: !!(r.ro_formation || r.dir_formation), miles: r.miles == null ? null : Number(r.miles) }));
     this.sortRows();

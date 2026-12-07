@@ -46,6 +46,7 @@ const MileageLeads = {
     el.innerHTML = LeadSources.tabs() + '<div class="page-loading">Loading mileage tracker sign-ups…</div>';
     LeadSources.bind(el);
     const [a, b] = await Promise.all([sb.rpc('mileage_admin_leads'), sb.from('do_not_contact').select('*').order('added_at', { ascending: false })]);
+    if (LeadSources.active !== 'mileage' || !location.hash.startsWith('#/leads')) return; // tab changed while loading – don't draw over it
     if (a.error) { el.innerHTML = LeadSources.tabs() + `<div class="page-error">Could not load mileage leads: ${Esc(a.error.message)}</div>`; LeadSources.bind(el); return; }
     this.rows = (a.data || []).filter(r => r.source_tool === 'mileage');
     this.dnc = b.data || [];
