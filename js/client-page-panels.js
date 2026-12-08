@@ -325,7 +325,13 @@ const ClientOnboarding = {
     steps.push({ label: 'Client details', state: missing.length ? 'part' : 'done', text: missing.length ? 'Missing: ' + missing.join(', ') : 'Complete' });
     const L = loes.data || [], signed = L.filter(l => l.status === 'signed').sort((a, b) => String(b.signed_date).localeCompare(String(a.signed_date)))[0];
     steps.push({ label: 'Engagement letter', state: signed ? 'done' : L.some(l => l.status === 'sent') ? 'part' : 'todo', text: signed ? `Signed ${signed.signed_date ? Fmt.date(signed.signed_date) : ''}` : L.some(l => l.status === 'sent') ? 'Sent – not signed' : 'Not sent' });
-    const A = aml.data || [], ok = A.filter(a => a.id_verified && a.address_verified).length;
+    let A = aml.data || [];
+    if (c.client_type === 'ltd') { // directors with their own record keep their ID checks there – count them for the company too
+      const { data: ppl } = await sb.from('company_people').select('person_client_id').eq('company_id', clientId).not('person_client_id', 'is', null).is('resigned_on', null);
+      const ids = (ppl || []).map(p => p.person_client_id);
+      if (ids.length) { const { data: more } = await sb.from('aml_records').select('id_verified,address_verified').in('client_id', ids); A = A.concat(more || []); }
+    }
+    const ok = A.filter(a => a.id_verified && a.address_verified).length;
     steps.push({ label: 'ID checks', state: !A.length ? 'todo' : ok === A.length ? 'done' : 'part', text: !A.length ? 'Not started' : ok === A.length ? 'Verified' : `${ok} of ${A.length} people verified` });
     const H = (hmrc.data || []).filter(h => h.status !== 'not_needed'), auth = H.filter(h => h.status === 'authorised').length;
     steps.push({ label: 'HMRC authorisation', state: !H.length ? 'todo' : auth === H.length ? 'done' : 'part', text: !H.length ? 'Not recorded' : auth === H.length ? 'All authorised' : `${auth} of ${H.length} taxes` });
