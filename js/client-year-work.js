@@ -10,6 +10,7 @@ const PmBar = { not_started: 1, awaiting_info: 2, in_progress: 2, sent_for_appro
 const PmClientSees = { not_started: 'Not started', awaiting_info: 'Waiting for you', in_progress: 'In progress', sent_for_approval: 'Waiting for your approval', approved: 'Approved – we are submitting it', submitted: 'Submitted' };
 // 23 Nov 2026: MTD summaries carry their quarter – "MTD Q1 summary" … "MTD end of period summary"
 const pmDocLabel = (t, q) => t === 'mtd_summary' && q >= 1 && q <= 5 ? (q === 5 ? 'MTD end of period summary' : `MTD Q${q} summary`) : (PmDocTypes[t] || t);
+const PmVia = { whatsapp: 'WhatsApp', email: 'email', post: 'post', in_person: 'in person', other: 'other' };
 const PmDocTypes = { sa100: 'Tax return (SA100)', tax_calc: 'Tax calculation (SA302)', supporting: 'Other supporting document', accounts: 'Annual accounts', ct600: 'CT600', ct_comp: 'Corporation Tax computation', vat_return: 'VAT return', cs_draft: 'Confirmation statement (draft)', mtd_summary: 'MTD quarterly summary', return_summary: 'Return summary', receipt: 'HMRC / Companies House receipt', id: 'Proof of identity' };
 // Labelled upload slots for "Send return for approval", by service name. The first slot is required.
 const pmSlots = (name) => {
@@ -162,8 +163,8 @@ Object.assign(ClientPortalPanel, {
           <p class="muted-line" style="font-size:12px;margin:4px 0 0;">Once filed, the client can't add files to it – anything they upload later goes to the next open quarter${qRow.quarter >= 4 ? (qRow.quarter === 4 ? ' (the final declaration)' : ' (Q1 of the next tax year)') : ''}.</p>` : ''}`;
     }
     const btn = (kind, label, primary) => `<button type="button" class="btn ${act === kind ? 'btn-primary' : primary ? 'btn-primary' : 'btn-secondary'} btn-sm" data-act="${kind}" data-key="${Esc(key)}" aria-expanded="${act === kind}">${label}</button>`;
-    const actions = `<div class="yw-acts">${btn('ask', '+ Ask the client for something')}${g.loose ? '' : btn('send', 'Send return for approval', I.ws === 'in_progress')}${g.loose || !I.row ? '' : btn('submit', I.ws === 'submitted' ? 'Edit submission' : 'Mark submitted', I.ws === 'approved')}${btn('share', 'Share other files')}</div>`;
-    const panel = act === 'ask' ? this.askPanel(g, y) : act === 'send' ? this.sendPanel(g, y, I) : act === 'submit' ? this.submitPanel(g, y, I) : act === 'share' ? this.sharePanel(g, y) : '';
+    const actions = `<div class="yw-acts">${btn('ask', '+ Ask the client for something')}${g.loose ? '' : btn('send', 'Send return for approval', I.ws === 'in_progress')}${g.loose || !I.row ? '' : btn('submit', I.ws === 'submitted' ? 'Edit submission' : 'Mark submitted', I.ws === 'approved')}${g.loose ? '' : btn('recv', '+ Add files the client sent')}${btn('share', 'Share other files')}</div>`;
+    const panel = act === 'ask' ? this.askPanel(g, y) : act === 'send' ? this.sendPanel(g, y, I) : act === 'submit' ? this.submitPanel(g, y, I) : act === 'share' ? this.sharePanel(g, y) : act === 'recv' ? this.recvPanel(g, y, I) : '';
     // Client's uploads: the 4 folders, with Mark all checked
     const groups = Object.keys(DocGroups).map(k => {
       const req = I.R.filter(r => r.kind === 'upload' && (r.doc_group || 'other') === k), recv = I.mine.filter(d => (d.doc_group || 'other') === k);
@@ -238,6 +239,25 @@ Object.assign(ClientPortalPanel, {
       <p class="muted-line" style="font-size:12px;margin:6px 0 0;">For a return to approve, use “Send return for approval”. PDF or images, max 20 MB each.</p></div>`;
   },
 
+  // Files the client sent another way (WhatsApp, email, post) – saved into the client's own folders
+  recvPanel(g, y, I) {
+    const q = this.recvFiles || [], d = this.recvDraft || {}, today = new Date().toISOString().slice(0, 10);
+    const open = I.R.filter(r => r.kind === 'upload' && r.status !== 'done');
+    const via = [['whatsapp', 'WhatsApp'], ['email', 'Email'], ['post', 'Post'], ['in_person', 'In person'], ['other', 'Other']];
+    return `<form class="yw-panel" id="yw-recv">
+      <p style="margin:0;">Saved in <b>Client's uploads</b> for ${Esc(g.name)} · ${Esc(pmKeyLabel(y))}${typeof this._q === 'number' || (this.mtdQ && typeof this.mtdQ[`${g.key}|${y || ''}`] === 'number') ? ' (the quarter selected above)' : ''}, as if the client had uploaded them – they see them in their portal, and they are copied to Drive.</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <label class="form-field" style="margin:0;"><span>Folder</span><select name="doc_group" class="input">${Object.entries(DocGroups).map(([k, v]) => `<option value="${k}" ${d.doc_group === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>
+        <label class="form-field" style="margin:0;"><span>How the client sent them</span><select name="via" class="input">${via.map(([k, v]) => `<option value="${k}" ${(d.via || 'whatsapp') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        <label class="form-field" style="margin:0;max-width:170px;"><span>Received on</span><input type="date" name="received_on" class="input" value="${Esc(d.received_on || today)}" max="${today}"></label>
+      </div>
+      ${q.length ? `<ul style="list-style:none;margin:0;padding:0;font-size:13px;">${q.map((f, i) => `<li style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #EEF1F4;">${Esc(f.name)} <span class="muted-line">${(f.size / 1048576).toFixed(1)} MB <button type="button" class="btn btn-secondary btn-sm" data-recv-x="${i}" aria-label="Remove ${Esc(f.name)}">×</button></span></li>`).join('')}</ul>` : ''}
+      <div><label class="btn btn-secondary btn-sm" style="cursor:pointer;">${q.length ? 'Add more files' : 'Choose files'}<input type="file" id="yw-recv-files" multiple accept=".pdf,.jpg,.jpeg,.png,.heic,.webp,.csv,.xls,.xlsx,.doc,.docx" hidden></label>
+        <span class="muted-line" style="font-size:12px;">Save the WhatsApp/email attachments to your computer first, then choose them here. Max 20 MB each.</span></div>
+      ${open.length ? `<fieldset style="border:0;padding:0;margin:0;"><legend style="font-size:13px;font-weight:600;">Does this answer something you asked for?</legend>${open.map(r => `<label style="display:block;font-size:13px;"><input type="checkbox" name="done" value="${r.id}" ${(d.done || []).includes(r.id) ? 'checked' : ''}> Mark received: ${Esc(r.title)}</label>`).join('')}</fieldset>` : ''}
+      <div><button type="submit" class="btn btn-primary btn-sm" ${q.length ? '' : 'disabled'}>Save ${q.length || ''} file${q.length === 1 ? '' : 's'}</button> <button type="button" class="btn btn-secondary btn-sm" data-act-close>Cancel</button></div></form>`;
+  },
+
   // Upload one file the practice shares; returns the new documents id.
   async shareFile(file, row, y, docType) {
     const safe = file.name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-90);
@@ -263,7 +283,7 @@ Object.assign(ClientPortalPanel, {
     C.querySelectorAll('[data-past]').forEach(b => b.addEventListener('click', () => { this.openPast = this.openPast === b.dataset.past ? null : b.dataset.past; this.draw(); }));
     C.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', () => {
       const same = this.act && this.act.key === b.dataset.key && this.act.kind === b.dataset.act;
-      this.act = same ? null : { key: b.dataset.key, kind: b.dataset.act }; this.slotFiles = {}; this.figDraft = {};
+      this.act = same ? null : { key: b.dataset.key, kind: b.dataset.act }; this.slotFiles = {}; this.figDraft = {}; this.recvFiles = []; this.recvDraft = {};
       if (!same) { const p = parse(b.dataset.key); this.sel = { svc: p.g && p.g.key, yr: p.y }; }
       this.draw();
       const f = C.querySelector('.yw-panel'); if (f && f.scrollIntoView) f.scrollIntoView({ block: 'nearest' });
@@ -398,6 +418,45 @@ Object.assign(ClientPortalPanel, {
       } catch (err) { alert(`Could not send: ${err.message}`); }
       reload();
     });
+
+    const recv = $('yw-recv');
+    if (recv) {
+      const keep = () => { const f = new FormData(recv); this.recvDraft = { doc_group: f.get('doc_group'), via: f.get('via'), received_on: f.get('received_on'), done: f.getAll('done') }; };
+      const fi = $('yw-recv-files');
+      fi.addEventListener('change', () => {
+        keep(); const add = [...fi.files].filter(f => { if (f.size > 20 * 1048576) { alert(`${f.name} is bigger than 20 MB.`); return false; } return true; });
+        this.recvFiles = [...(this.recvFiles || []), ...add]; this.draw();
+      });
+      recv.querySelectorAll('[data-recv-x]').forEach(b => b.addEventListener('click', () => { keep(); this.recvFiles.splice(Number(b.dataset.recvX), 1); this.draw(); }));
+      recv.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const f = new FormData(recv), { g, y } = cur(), files = this.recvFiles || [];
+        if (!files.length) return;
+        const row = pmLinkRow(g, y), exact = pmRowFor(g, y), grp = f.get('doc_group') || 'other', done = f.getAll('done');
+        const q = this.mtdQ ? this.mtdQ[`${g.key}|${y || ''}`] : null;
+        const cat = grp === 'bank' ? 'bank_statement' : grp === 'expenses' ? 'receipt' : 'other';
+        lockForm(recv, 'Saving…');
+        try {
+          for (const file of files) {
+            const safe = file.name.normalize('NFKD').replace(/[^\w.\-]+/g, '_').slice(-90);
+            const path = `${this.clientId}/uploads/${new Date().toISOString().replace(/[:.]/g, '-')}-${Math.random().toString(36).slice(2, 7)}-${safe}`;
+            const up = await sb.storage.from('portal-docs').upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+            if (up.error) throw new Error(`${file.name}: ${up.error.message}`);
+            const { error } = await sb.from('documents').insert({ client_id: this.clientId, client_service_id: row ? row.id : null, category: cat, doc_group: grp, tax_year: y || null,
+              file_name: file.name, file_url: 'portal-docs/' + path, file_size: file.size, mime_type: file.type || null, uploaded_by: 'client', verified: true, verified_at: new Date().toISOString(),
+              visible_to_client: true, quarter: typeof q === 'number' ? q : null, received_via: f.get('via') || 'other', received_on: f.get('received_on') || null });
+            if (error) throw new Error(`${file.name}: ${error.message}`);
+          }
+          for (const id of done) await sb.from('portal_requests').update({ status: 'done', completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('id', id);
+          if (exact && exact.work_status === 'awaiting_info' && done.length) {
+            const left = this.requests.filter(x => !done.includes(x.id) && x.kind !== 'approve' && x.status === 'open' && x.client_service_id === exact.id);
+            if (!left.length) await this.setWork(exact.id, { work_status: 'in_progress' });
+          }
+          this.act = null; this.recvFiles = []; this.recvDraft = {};
+        } catch (err) { alert(`Could not save: ${err.message}`); }
+        reload();
+      });
+    }
 
     const sub = $('yw-submit');
     if (sub) sub.addEventListener('submit', async (e) => {

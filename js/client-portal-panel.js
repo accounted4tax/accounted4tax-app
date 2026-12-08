@@ -24,7 +24,7 @@ const ClientPortalPanel = {
     const [acc, req, docs, msgs, aps, svcs] = await Promise.all([
       sb.from('portal_access').select('id,invited_email,created_at,revoked_at,lang,first_signed_in_at,welcomed_at,details_confirmed_at').eq('client_id', clientId).order('created_at', { ascending: false }),
       sb.from('portal_requests').select('*').eq('client_id', clientId).order('created_at', { ascending: false }),
-      sb.from('documents').select('id,created_at,file_name,file_url,uploaded_by,visible_to_client,verified,category,doc_group,doc_type,tax_year,client_service_id,quarter').eq('client_id', clientId).like('file_url', 'portal-docs/%').order('created_at', { ascending: false }),
+      sb.from('documents').select('id,created_at,file_name,file_url,uploaded_by,visible_to_client,verified,category,doc_group,doc_type,tax_year,client_service_id,quarter,received_via,received_on').eq('client_id', clientId).like('file_url', 'portal-docs/%').order('created_at', { ascending: false }),
       sb.from('portal_messages').select('*').eq('client_id', clientId).order('created_at', { ascending: true }).limit(300),
       sb.from('portal_approvals').select('*').eq('client_id', clientId).order('created_at', { ascending: false }),
       sb.from('client_services').select('id,service_id,status,work_status,tax_year,period_end,submitted_at,services_catalogue(name)').eq('client_id', clientId).order('created_at'),
@@ -127,7 +127,7 @@ const ClientPortalPanel = {
   fileRow(d, P) {
     const fromClient = d.uploaded_by === 'client';
     const pill = fromClient ? (d.verified ? '<span class="pill pill-green">Checked</span>' : '<span class="pill pill-amber">New</span>') : (d.visible_to_client ? '<span class="pill pill-green">Shared</span>' : '<span class="pill pill-grey">Hidden</span>');
-    return `<tr class="${fromClient ? 'pm-f-them' : 'pm-f-us'}"><td>${Esc(d.file_name)}<div class="muted-line" style="font-size:11.5px;">${Fmt.date(d.created_at)} · ${Esc(pmKeyLabel(pmNormKey(d.tax_year)))}</div></td><td>${pill}</td>
+    return `<tr class="${fromClient ? 'pm-f-them' : 'pm-f-us'}"><td>${Esc(d.file_name)}<div class="muted-line" style="font-size:11.5px;">${Fmt.date(d.received_on || d.created_at)} · ${Esc(pmKeyLabel(pmNormKey(d.tax_year)))}${d.received_via ? ' · sent by ' + Esc(PmVia[d.received_via] || d.received_via) + ', added by you' : ''}</div></td><td>${pill}</td>
       <td style="white-space:nowrap;text-align:right;"><button type="button" class="btn btn-secondary btn-sm" data-pv="${d.id}">Preview</button> <button type="button" class="btn btn-secondary btn-sm" data-dl="${d.id}">Download</button>
       ${fromClient && !d.verified ? ` <button type="button" class="btn btn-secondary btn-sm" data-verify="${d.id}">Mark checked</button>` : ''}
       ${!fromClient ? ` <button type="button" class="btn btn-secondary btn-sm" data-share="${d.id}" data-on="${d.visible_to_client ? '0' : '1'}">${d.visible_to_client ? 'Hide' : 'Share'}</button>` : ''}
