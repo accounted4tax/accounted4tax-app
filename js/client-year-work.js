@@ -163,7 +163,7 @@ Object.assign(ClientPortalPanel, {
           <p class="muted-line" style="font-size:12px;margin:4px 0 0;">Once filed, the client can't add files to it – anything they upload later goes to the next open quarter${qRow.quarter >= 4 ? (qRow.quarter === 4 ? ' (the final declaration)' : ' (Q1 of the next tax year)') : ''}.</p>` : ''}`;
     }
     const btn = (kind, label, primary) => `<button type="button" class="btn ${act === kind ? 'btn-primary' : primary ? 'btn-primary' : 'btn-secondary'} btn-sm" data-act="${kind}" data-key="${Esc(key)}" aria-expanded="${act === kind}">${label}</button>`;
-    const actions = `<div class="yw-acts">${btn('ask', '+ Ask the client for something')}${g.loose ? '' : btn('send', 'Send return for approval', I.ws === 'in_progress')}${g.loose || !I.row ? '' : btn('submit', I.ws === 'submitted' ? 'Edit submission' : 'Mark submitted', I.ws === 'approved')}${g.loose ? '' : btn('recv', '+ Add files the client sent')}${btn('share', 'Share other files')}</div>`;
+    const actions = `<div class="yw-acts">${btn('ask', '+ Ask the client for something')}${g.loose ? '' : btn('send', 'Send return for approval', I.ws === 'in_progress')}${g.loose || !I.row ? '' : btn('submit', I.ws === 'submitted' ? 'Edit submission' : 'Mark submitted', I.ws === 'approved')}${btn('recv', '+ Add files the client sent')}${btn('share', 'Share other files')}</div>`;
     const panel = act === 'ask' ? this.askPanel(g, y) : act === 'send' ? this.sendPanel(g, y, I) : act === 'submit' ? this.submitPanel(g, y, I) : act === 'share' ? this.sharePanel(g, y) : act === 'recv' ? this.recvPanel(g, y, I) : '';
     // Client's uploads: the 4 folders, with Mark all checked
     const groups = Object.keys(DocGroups).map(k => {
@@ -245,10 +245,12 @@ Object.assign(ClientPortalPanel, {
     const open = I.R.filter(r => r.kind === 'upload' && r.status !== 'done');
     const via = [['whatsapp', 'WhatsApp'], ['email', 'Email'], ['post', 'Post'], ['in_person', 'In person'], ['other', 'Other']];
     return `<form class="yw-panel" id="yw-recv">
-      <p style="margin:0;">Saved in <b>Client's uploads</b> for ${Esc(g.name)} · ${Esc(pmKeyLabel(y))}${typeof this._q === 'number' || (this.mtdQ && typeof this.mtdQ[`${g.key}|${y || ''}`] === 'number') ? ' (the quarter selected above)' : ''}, as if the client had uploaded them – they see them in their portal, and they are copied to Drive.</p>
+      <p style="margin:0;">Saved in <b>Client's uploads</b> for ${g.loose ? 'General documents (not linked to a service)' : Esc(g.name) + ' · ' + Esc(pmKeyLabel(y))}${typeof this._q === 'number' || (this.mtdQ && typeof this.mtdQ[`${g.key}|${y || ''}`] === 'number') ? ' (the quarter selected above)' : ''}, as if the client had uploaded them – they see them in their portal, and they are copied to Drive.</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <label class="form-field" style="margin:0;"><span>Folder</span><select name="doc_group" class="input">${Object.entries(DocGroups).map(([k, v]) => `<option value="${k}" ${d.doc_group === k ? 'selected' : ''}>${v[0]}</option>`).join('')}</select></label>
         <label class="form-field" style="margin:0;"><span>How the client sent them</span><select name="via" class="input">${via.map(([k, v]) => `<option value="${k}" ${(d.via || 'whatsapp') === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+        ${g.loose ? (() => { const n = new Date(), a = n >= new Date(n.getFullYear(), 3, 6) ? n.getFullYear() : n.getFullYear() - 1; const ys = [a, a - 1, a - 2, a - 3].map(v => `${v}/${String((v + 1) % 100).padStart(2, '0')}`);
+          return `<label class="form-field" style="margin:0;"><span>Tax year</span><select name="tax_year" class="input">${ys.map(v => `<option value="${v}" ${(d.tax_year || ys[1]) === v ? 'selected' : ''}>${v}</option>`).join('')}<option value="" ${d.tax_year === '' ? 'selected' : ''}>No year</option></select></label>`; })() : ''}
         <label class="form-field" style="margin:0;max-width:170px;"><span>Received on</span><input type="date" name="received_on" class="input" value="${Esc(d.received_on || today)}" max="${today}"></label>
       </div>
       ${q.length ? `<ul style="list-style:none;margin:0;padding:0;font-size:13px;">${q.map((f, i) => `<li style="display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid #EEF1F4;">${Esc(f.name)} <span class="muted-line">${(f.size / 1048576).toFixed(1)} MB <button type="button" class="btn btn-secondary btn-sm" data-recv-x="${i}" aria-label="Remove ${Esc(f.name)}">×</button></span></li>`).join('')}</ul>` : ''}
@@ -421,7 +423,7 @@ Object.assign(ClientPortalPanel, {
 
     const recv = $('yw-recv');
     if (recv) {
-      const keep = () => { const f = new FormData(recv); this.recvDraft = { doc_group: f.get('doc_group'), via: f.get('via'), received_on: f.get('received_on'), done: f.getAll('done') }; };
+      const keep = () => { const f = new FormData(recv); this.recvDraft = { doc_group: f.get('doc_group'), via: f.get('via'), received_on: f.get('received_on'), done: f.getAll('done'), tax_year: f.has('tax_year') ? f.get('tax_year') : undefined }; };
       const fi = $('yw-recv-files');
       fi.addEventListener('change', () => {
         keep(); const add = [...fi.files].filter(f => { if (f.size > 20 * 1048576) { alert(`${f.name} is bigger than 20 MB.`); return false; } return true; });
@@ -430,9 +432,10 @@ Object.assign(ClientPortalPanel, {
       recv.querySelectorAll('[data-recv-x]').forEach(b => b.addEventListener('click', () => { keep(); this.recvFiles.splice(Number(b.dataset.recvX), 1); this.draw(); }));
       recv.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const f = new FormData(recv), { g, y } = cur(), files = this.recvFiles || [];
+        const f = new FormData(recv), { g } = cur(), files = this.recvFiles || [];
+        let { y } = cur(); if (g.loose) y = f.get('tax_year') || null;
         if (!files.length) return;
-        const row = pmLinkRow(g, y), exact = pmRowFor(g, y), grp = f.get('doc_group') || 'other', done = f.getAll('done');
+        const row = g.loose ? null : pmLinkRow(g, y), exact = g.loose ? null : pmRowFor(g, y), grp = f.get('doc_group') || 'other', done = f.getAll('done');
         const q = this.mtdQ ? this.mtdQ[`${g.key}|${y || ''}`] : null;
         const cat = grp === 'bank' ? 'bank_statement' : grp === 'expenses' ? 'receipt' : 'other';
         lockForm(recv, 'Saving…');
