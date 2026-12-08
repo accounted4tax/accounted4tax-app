@@ -166,7 +166,11 @@ const LeadsPage = {
 
   async render() {
     const el = App.content();
-    LeadSources.loadCounts().then(() => { const t = el.querySelector('[role="tablist"]'); if (t) { t.outerHTML = LeadSources.tabs(); LeadSources.bind(el); } }).catch(() => {});
+    LeadSources.loadCounts().then(() => {
+      // only refresh the Leads source tabs, and only if the Leads page is still open (not a client page opened meanwhile)
+      if (!location.hash.startsWith('#/leads')) return;
+      const t = el.querySelector('[aria-label="Where the leads come from"]'); if (t) { t.outerHTML = LeadSources.tabs(); LeadSources.bind(el); }
+    }).catch(() => {});
     if (LeadSources.active === 'mileage') return MileageLeads.render();
     el.innerHTML = LeadSources.tabs() + `<div class="page-loading">Loading leads…</div>`;
     const { data, error } = await sb.from('ch_report_rows')
