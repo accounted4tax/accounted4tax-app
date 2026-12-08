@@ -3,7 +3,8 @@
 const CLIENT_TYPES = [
   { value: 'sole_trader', label: 'Sole trader' },
   { value: 'ltd', label: 'Limited company' },
-  { value: 'landlord', label: 'Landlord' }
+  { value: 'landlord', label: 'Landlord' },
+  { value: 'individual', label: 'Individual / Director' }
 ];
 
 const CLIENT_STATUSES = [
@@ -42,7 +43,8 @@ const ClientsPage = {
       el.innerHTML = `<div class="page-error">Could not load clients: ${error.message}</div>`;
       return;
     }
-    this.allClients = data || [];
+    this.allClients = (data || []).sort((a, b) => pmClientName(a).localeCompare(pmClientName(b), 'en', { sensitivity: 'base' }));
+    try { this.dirs = await CompanyPeople.directorships(); } catch (_) { this.dirs = {}; }
     this.renderList();
   },
 
@@ -86,7 +88,7 @@ const ClientsPage = {
     return this.allClients.filter(c => {
       if (this.filterType && c.client_type !== this.filterType) return false;
       if (this.filterStatus && c.status !== this.filterStatus) return false;
-      if (q && !(`${c.full_name} ${c.email || ''}`.toLowerCase().includes(q))) return false;
+      if (q && !(`${c.full_name} ${c.company_name || ''} ${c.email || ''}`.toLowerCase().includes(q))) return false;
       return true;
     });
   },
@@ -117,12 +119,12 @@ const ClientsPage = {
             <tr class="clickable-row" data-id="${c.id}">
               <td>
                 <div class="cell-with-avatar">
-                  <span class="avatar">${Esc(Fmt.initials(c.full_name))}</span>
-                  <span>${Esc(c.full_name)}</span>
+                  <span class="avatar">${Esc(Fmt.initials(pmClientName(c)))}</span>
+                  <span>${Esc(pmClientName(c))}${c.client_type === 'ltd' && c.company_name && c.full_name ? `<span class="muted-line" style="display:block;font-size:11.5px;">${Esc(c.full_name)}</span>` : ''}</span>
                   ${this.portalNew && this.portalNew[c.id] ? `<span class="pill pill-amber" title="New in the client portal" style="margin-left:6px;">${this.portalNew[c.id]} new</span>` : ''}
                 </div>
               </td>
-              <td>${clientTypeLabel(c.client_type)}</td>
+              <td>${CompanyPeople.typeLabel(c, (this.dirs || {})[c.id])}</td>
               <td>${statusPill(c.status)}</td>
               <td class="muted-line">${Esc(c.email || '—')}</td>
               <td class="muted-line">${Esc(c.phone || '—')}</td>
@@ -156,8 +158,8 @@ const ClientsPage = {
       <div class="page-back"><a href="#/clients">&larr; Back to clients</a></div>
       <div class="pm-client-head">
         <div class="pm-client-name">
-          <h2>${Esc(client.full_name)}</h2>
-          <div class="muted-line" style="font-size:13px;margin-top:2px;">${clientTypeLabel(client.client_type)}${client.company_name ? ' &middot; ' + Esc(client.company_name) : ''} &middot; ${statusPill(client.status)}</div>
+          <h2>${Esc(pmClientName(client))}</h2>
+          <div class="muted-line" style="font-size:13px;margin-top:2px;"><span id="client-type-line">${clientTypeLabel(client.client_type)}</span> &middot; ${statusPill(client.status)}</div>
         </div>
         <nav class="pm-tabs" role="tablist" aria-label="Client sections">
           ${TABS.map(([k, label]) => `<button type="button" role="tab" class="pm-tab" data-tab="${k}" aria-selected="${k === current}">${label}<span class="pm-tab-badge" id="badge-${k}" hidden></span></button>`).join('')}
@@ -173,6 +175,7 @@ const ClientsPage = {
 
       <section class="pm-tab-panel" data-panel="onboarding" hidden>
         <div class="pm-card" id="ob-progress"></div>
+        <div class="pm-card" id="ob-people" hidden></div>
         <div class="pm-card" id="ob-details"></div>
         <div class="pm-card"><div class="pm-card-head"><h3>Identity checks (CDD)</h3></div><div id="panel-aml"></div></div>
         <div class="pm-card" id="ob-loe"></div>
@@ -212,6 +215,7 @@ const ClientsPage = {
 
     const $ = (x) => document.getElementById(x);
     const loaded = {};
+    CompanyPeople.headerLinks(client, $('client-type-line')).catch(() => {});
     const setBadge = (k, text, warn) => { const b = $('badge-' + k); if (!b) return; b.hidden = !text; b.textContent = text || ''; b.classList.toggle('is-warn', !!warn); };
 
     const refreshHeader = async () => {
@@ -236,6 +240,7 @@ const ClientsPage = {
       if (k === 'onboarding') {
         $('ob-progress').innerHTML = ClientOnboarding.steps ? ClientOnboarding.html(ClientOnboarding.steps) : '<p class="muted-line">Loading…</p>';
         ClientDetailsCard.render($('ob-details'), client);
+        CompanyPeople.render(client, $('ob-people'));
         ClientAmlPanel.render(id, $('panel-aml'));
         ClientLoePanel.render(id, $('ob-loe'));
         ClientHmrcPanel.render(id, $('ob-hmrc'), refreshHeader);
@@ -316,7 +321,7 @@ const ClientsPage = {
       </div>
       <form id="client-form" class="detail-form">
         <div class="detail-form-header">
-          <h2>${isNew ? 'New client' : `Edit ${Esc(client.full_name)}`}</h2>
+          <h2>${isNew ? 'New client' : `Edit ${Esc(pmClientName(client))}`}</h2>
           <div class="detail-form-actions">
             ${!isNew ? `<button type="button" id="delete-client-btn" class="btn btn-danger-outline">Delete</button>` : ''}
             <button type="submit" class="btn btn-primary">${isNew ? 'Create client' : 'Save changes'}</button>

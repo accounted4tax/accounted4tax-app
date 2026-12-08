@@ -19,7 +19,7 @@ const DashboardPage = {
         sb.from('tasks').select('id', { count: 'exact', head: true }).neq('status', 'completed'),
         sb.from('tasks').select('id', { count: 'exact', head: true }).neq('status', 'completed').lt('due_date', new Date().toISOString().slice(0, 10)),
         sb.from('invoices').select('id, amount', { count: 'exact' }).neq('status', 'paid'),
-        sb.from('mtd_submissions').select('id, client_id, quarter_label, deadline, clients(full_name)').not('status', 'in', '(submitted,final_declaration)').order('deadline', { ascending: true }).limit(6),
+        sb.from('mtd_submissions').select('id, client_id, quarter_label, deadline, clients(full_name,company_name,client_type)').not('status', 'in', '(submitted,final_declaration)').order('deadline', { ascending: true }).limit(6),
         sb.from('correspondence').select('id', { count: 'exact', head: true }).eq('is_read', false),
         sb.rpc('portal_activity')
       ]);
@@ -109,7 +109,7 @@ const DashboardPage = {
         <tbody>
           ${rows.map(r => `
             <tr>
-              <td>${r.clients ? Esc(r.clients.full_name) : '—'}</td>
+              <td>${r.clients ? Esc(pmClientName(r.clients)) : '—'}</td>
               <td class="muted-line">${r.quarter_label || ''}</td>
               <td class="align-right">${Fmt.date(r.deadline)}</td>
             </tr>
