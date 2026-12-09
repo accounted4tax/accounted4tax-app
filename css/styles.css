@@ -709,3 +709,30 @@ tr.pm-f-them > td:first-child{border-left:4px solid #D9A400}
 .yw-yb b{font-size:14.5px}.yw-yb small{font-size:11.5px;color:#64748B}
 .yw-yb[aria-pressed="true"]{border:2px solid #0E6E6B;background:#EFF8F7;padding:6px 13px}
 .yw-yb.act small{color:#9A6B00;font-weight:600}.yw-yb.done small{color:#1E7B45}
+
+/* Customer due diligence card (Onboarding tab) */
+.cdd-banner{background:#FEE4E2;border:1px solid #F04438;color:#912018;border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:14px}
+.cdd-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.cdd-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+@media (max-width:900px){.cdd-grid{grid-template-columns:1fr}}
+.cdd-box{border:1px solid #E3E6EB;border-radius:10px;padding:12px 14px;background:#fff;min-width:0}
+.cdd-box h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#5B6676}
+.cdd-row{display:grid;grid-template-columns:22px 1fr 130px;gap:8px;align-items:start;padding:7px 0;border-top:1px solid #EEF1F4;font-size:13.5px}
+.cdd-box h4+.cdd-row{border-top:0}
+.cdd-row input[type=date]{font:inherit;font-size:12px;padding:3px 4px;border:1px solid #D6DEE8;border-radius:6px;width:124px}
+.cdd-row .note{display:block;color:#5B6676;font-size:12px;margin-top:2px}
+.cdd-row.opt{opacity:.6}
+.cdd-sel{font:inherit;padding:7px 9px;border:1px solid #D6DEE8;border-radius:8px;min-width:200px}
+.cdd-box textarea{width:100%;font:inherit;font-size:13px;border:1px solid #D6DEE8;border-radius:8px;padding:8px;box-sizing:border-box}
+.cdd-in{font:inherit;font-size:12px;border:1px solid #D6DEE8;border-radius:6px;padding:3px 6px;width:95%;box-sizing:border-box}
+.cdd-mlro{margin-top:10px;background:#FFF4ED;border:1px solid #F9DBAF;border-radius:8px;padding:8px 10px;font-size:13px}
+.cdd-mlro input[type=date]{font:inherit;font-size:12px;padding:3px 4px;border:1px solid #D6DEE8;border-radius:6px}
+.cdd-own{width:100%;margin-top:8px;border-collapse:collapse}
+.cdd-own td{padding:6px 4px;border-top:1px solid #EEF1F4;font-size:13px;vertical-align:top}
+.cdd-clear{font-size:13px;padding:4px 0}
+.cdd-hit{border:1px solid #F9DBAF;border-radius:8px;padding:6px 10px;margin:6px 0;font-size:13px}
+.cdd-hit summary{cursor:pointer}
+.cdd-hit ul{margin:6px 0 8px;padding-left:18px}
+.cdd-hit li{margin:3px 0}
+.cdd-sar{background:#F5F6F8;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#5B6676;margin-top:12px}
+.dash-cdd li{margin:3px 0}

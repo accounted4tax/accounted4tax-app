@@ -174,10 +174,12 @@ const ClientsPage = {
       </div>
 
       <section class="pm-tab-panel" data-panel="onboarding" hidden>
+        <div class="cdd-banner" id="ob-cdd-banner" hidden></div>
         <div class="pm-card" id="ob-progress"></div>
         <div class="pm-card" id="ob-people" hidden></div>
         <div class="pm-card" id="ob-details"></div>
-        <div class="pm-card"><div class="pm-card-head"><h3>Identity checks (CDD)</h3></div><div id="panel-aml"></div></div>
+        <div class="pm-card"><div class="pm-card-head"><h3>Identity checks</h3></div><div id="panel-aml"></div></div>
+        <div class="pm-card" id="ob-cdd"></div>
         <div class="pm-card" id="ob-loe"></div>
         <div class="pm-card" id="ob-hmrc"></div>
       </section>
@@ -242,6 +244,7 @@ const ClientsPage = {
         ClientDetailsCard.render($('ob-details'), client);
         CompanyPeople.render(client, $('ob-people'));
         ClientAmlPanel.render(id, $('panel-aml'));
+        Cdd.render(client, $('ob-cdd'), $('ob-cdd-banner'));
         ClientLoePanel.render(id, $('ob-loe'));
         ClientHmrcPanel.render(id, $('ob-hmrc'), refreshHeader);
       } else if (k === 'work') {

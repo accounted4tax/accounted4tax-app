@@ -294,6 +294,7 @@ Object.assign(ClientPortalPanel, {
     // MTD quarters (23 Nov 2026)
     C.querySelectorAll('[data-mtd-q]').forEach(b => b.addEventListener('click', () => { const q = b.dataset.q; this.mtdQ[b.dataset.mtdQ] = q === 'all' ? 'all' : Number(q); this.draw(); }));
     C.querySelectorAll('[data-mtd-file]').forEach(b => b.addEventListener('click', async () => {
+      if (!(await Cdd.confirmFiling(this.clientId, `MTD ${b.dataset.label || 'quarter'} marked filed`))) return;
       const ref = prompt(`Mark ${b.dataset.label || 'this quarter'} as filed with HMRC.\nHMRC submission reference (optional – the client sees it in their portal; you can add it later):`, '');
       if (ref === null) return;
       b.disabled = true;
@@ -329,6 +330,7 @@ Object.assign(ClientPortalPanel, {
     }));
     C.querySelectorAll('[data-ws]').forEach(s => s.addEventListener('change', async () => {
       const patch = { work_status: s.value };
+      if (s.value === 'submitted' && !(await Cdd.confirmFiling(this.clientId, 'Work status set to submitted'))) { reload(); return; }
       if (s.value === 'submitted') patch.submitted_at = new Date().toISOString().slice(0, 10);
       try { await this.setWork(s.dataset.ws, patch); } catch (e) { alert(`Could not save: ${e.message}`); }
       reload();
@@ -466,6 +468,7 @@ Object.assign(ClientPortalPanel, {
       e.preventDefault();
       const f = new FormData(sub), { g, y } = cur(), row = pmRowFor(g, y), files = this.slotFiles || {};
       if (!row) { alert('There is no service for this year. Add it on the Work tab first.'); return; }
+      if (row.work_status !== 'submitted' && !(await Cdd.confirmFiling(this.clientId, `${g.name || 'Return'} ${y || ''} marked submitted`))) return;
       lockForm(sub, 'Saving…');
       try {
         this._q = this.mtdQ ? this.mtdQ[`${g.key}|${y || ''}`] : null;

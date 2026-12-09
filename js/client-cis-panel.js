@@ -114,6 +114,7 @@ const ClientCisPanel = {
   },
 
   async posted(id, posted, btn) {
+    if (posted && !(await Cdd.confirmFiling(this.clientId, btn.textContent.trim() + ' (online registration)'))) return;
     btn.disabled = true;
     try { await this.call({ action: 'admin_posted', id, posted }); this.render(this.clientId, this.wrapEl, this.bodyEl); }
     catch (err) { alert(err.message); btn.disabled = false; }
