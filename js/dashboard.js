@@ -13,7 +13,8 @@ const DashboardPage = {
         invoicesUnpaidRes,
         deadlinesRes,
         correspondenceUnreadRes,
-        portalRes
+        portalRes,
+        cddRes
       ] = await Promise.all([
         sb.from('clients').select('id', { count: 'exact', head: true }).eq('status', 'active'),
         sb.from('tasks').select('id', { count: 'exact', head: true }).neq('status', 'completed'),
@@ -21,7 +22,8 @@ const DashboardPage = {
         sb.from('invoices').select('id, amount', { count: 'exact' }).neq('status', 'paid'),
         sb.from('mtd_submissions').select('id, client_id, quarter_label, deadline, clients(full_name,company_name,client_type)').not('status', 'in', '(submitted,final_declaration)').order('deadline', { ascending: true }).limit(6),
         sb.from('correspondence').select('id', { count: 'exact', head: true }).eq('is_read', false),
-        sb.rpc('portal_activity')
+        sb.rpc('portal_activity'),
+        sb.from('cdd_status').select('client_id,full_name,company_name,client_type,cdd_complete_at,next_review_date,first_paid_at,overdue')
       ]);
 
       const unpaidTotal = (invoicesUnpaidRes.data || []).reduce((sum, inv) => sum + (Number(inv.amount) || 0), 0);
@@ -42,6 +44,8 @@ const DashboardPage = {
             ${this.portalList(portalRes.error ? null : portalRes.data)}
           </div>
         </section>
+
+        ${this.cddPanel(cddRes.error ? [] : cddRes.data || [])}
 
         <div class="panel-grid">
           <section class="panel">
@@ -68,6 +72,23 @@ const DashboardPage = {
     } catch (err) {
       el.innerHTML = `<div class="page-error">Could not load dashboard: ${Esc(err.message)}</div>`;
     }
+  },
+
+  // Customer due diligence – clients added from 10 Dec 2026 (view cdd_status)
+  cddPanel(rows) {
+    const end = new Date(); end.setMonth(end.getMonth() + 1, 0); const eom = end.toISOString().slice(0, 10);
+    const name = (r) => pmClientName(r);
+    const overdue = rows.filter(r => r.overdue), awaiting = rows.filter(r => !r.cdd_complete_at && !r.overdue),
+      reviews = rows.filter(r => r.cdd_complete_at && r.next_review_date && r.next_review_date <= eom).sort((a, b) => a.next_review_date < b.next_review_date ? -1 : 1);
+    if (!overdue.length && !awaiting.length && !reviews.length) return '';
+    const li = (r, extra) => `<li><a href="#/clients/${r.client_id}">${Esc(name(r))}</a> <span class="muted-line">${extra}</span></li>`;
+    const col = (title, list, fn, cls) => `<div><h3 style="font-size:13px;margin:0 0 6px;">${title} <span class="pill ${list.length ? cls : 'pill-grey'}">${list.length}</span></h3>${list.length ? `<ul class="dash-cdd" style="margin:0;padding-left:18px;font-size:13.5px;">${list.slice(0, 8).map(fn).join('')}</ul>${list.length > 8 ? `<p class="muted-line" style="font-size:12px;">+ ${list.length - 8} more</p>` : ''}` : '<p class="muted-line" style="font-size:13px;margin:0;">None</p>'}</div>`;
+    return `<section class="panel" style="margin-bottom:16px;"><div class="panel-header"><h2>Customer due diligence</h2></div>
+      <div class="panel-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;">
+        ${col('CDD overdue', overdue, r => li(r, `· paid ${Fmt.date(r.first_paid_at)}`), 'pill-red')}
+        ${col('Awaiting CDD', awaiting, r => li(r, r.first_paid_at ? `· paid ${Fmt.date(r.first_paid_at)}` : '· not paid yet'), 'pill-amber')}
+        ${col('Reviews due this month', reviews, r => li(r, `· ${Fmt.date(r.next_review_date)}`), 'pill-amber')}
+      </div></section>`;
   },
 
   statCard(label, value, iconName, tone = '') {

@@ -241,6 +241,7 @@ const ClientHmrcPanel = {
   },
   async send(btn, action, ids, what) {
     if (!this.client.email) { alert('This client has no email address. Add it under Edit client first.'); return; }
+    if (!(await Cdd.confirmFiling(this.clientId, 'HMRC authorisation sent'))) return;
     if (!confirm(`Email ${what} to ${this.client.email}?`)) return;
     const lang = this.askLang();
     const old = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
