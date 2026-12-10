@@ -104,6 +104,9 @@ const Cdd = {
     const ids = [c.id].concat(this.people.map(p => p.person_client_id).filter(Boolean));
     const aml = await sb.from('aml_records').select('client_id,director_name,id_type,id_verified,id_verified_date,address_type,address_verified,address_verified_date,qs_aml_request_id,created_at').in('client_id', ids);
     this.aml = aml.data || [];
+    const rids = this.aml.map(a => a.qs_aml_request_id).filter(Boolean);
+    const rq = rids.length ? await sb.from('qs_aml_requests').select('id,needs').in('id', rids) : { data: [] };
+    this.selfieReq = new Set((rq.data || []).filter(r => !r.needs || r.needs.includes('selfie')).map(r => r.id));
     this.excerpt = null;
     if (this.row.ch_excerpt_document_id) {
       const d = await sb.from('documents').select('id,file_url,file_name,created_at').eq('id', this.row.ch_excerpt_document_id).maybeSingle();
@@ -120,7 +123,7 @@ const Cdd = {
     const mine = this.aml.filter(a => isLtd ? true : a.client_id === c.id);
     const idv = mine.find(a => a.id_verified), adv = mine.find(a => a.address_verified);
     if (idv) set('photo_id', idv.id_verified_date, `${idv.id_type || 'Photo ID'}${isLtd && idv.director_name ? ' – ' + idv.director_name : ''} – verified ${Fmt.date(idv.id_verified_date || idv.created_at)}`);
-    if (idv && idv.qs_aml_request_id) set('selfie', idv.id_verified_date, 'From the ID upload (selfie with the ID)');
+    if (idv && idv.qs_aml_request_id && this.selfieReq.has(idv.qs_aml_request_id)) set('selfie', idv.id_verified_date, 'From the ID upload (selfie with the ID)');
     if (adv) set('poa', adv.address_verified_date, `${adv.address_type || 'Proof of address'} – verified ${Fmt.date(adv.address_verified_date || adv.created_at)}`);
     const signed = this.loes.filter(l => l.status === 'signed').sort((a, b) => String(b.signed_date).localeCompare(String(a.signed_date)))[0];
     if (signed) set('loe', signed.signed_date, `Signed ${Fmt.date(signed.signed_date)} – ticked automatically`);
