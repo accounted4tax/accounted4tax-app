@@ -174,7 +174,7 @@ const LeadsPage = {
     if (LeadSources.active === 'mileage') return MileageLeads.render();
     el.innerHTML = LeadSources.tabs() + `<div class="page-loading">Loading leads…</div>`;
     const { data, error } = await sb.from('ch_report_rows')
-      .select('company_number,company_name,date_of_creation,sic_codes,registered_office,romanian_directors,letter_code,letter_group,printed_at,responded_at,opted_out_at,client_id,ro_formation,dir_formation,status,miles,in_area,loc_postcode')
+      .select('company_number,company_name,date_of_creation,sic_codes,registered_office,romanian_directors,letter_code,letter_group,printed_at,responded_at,opted_out_at,client_id,ro_formation,dir_formation,status,miles,in_area,loc_postcode,scan_count,last_scanned_at')
       .eq('status', 'checked').order('date_of_creation', { ascending: false }).limit(3000);
     if (LeadSources.active !== 'ch' || !location.hash.startsWith('#/leads')) return; // tab changed (or page left) while loading – don't draw over it
     if (error) { el.innerHTML = `<div class="page-error">Could not load leads: ${Esc(error.message)}</div>`; return; }
@@ -198,6 +198,7 @@ const LeadsPage = {
   statusOf(r) {
     if (r.opted_out_at) return 'opted_out';
     if (r.responded_at) return 'replied';
+    if (r.scan_count > 0) return 'scanned';
     if (r.printed_at) return 'printed';
     return 'to_print';
   },
@@ -212,7 +213,8 @@ const LeadsPage = {
     const el = App.content();
     const count = (g) => this.rows.filter(r => (g === 'formation' ? r.formation : !r.formation && (r.letter_group || 'other') === g) && this.inArea(r) && this.statusOf(r) === 'to_print').length;
     el.innerHTML = LeadSources.tabs() + `
-      <p style="margin:0 0 14px;color:#4A5568;font-size:14px">New companies with a Romanian director, from Companies House. Print the letters for each group, post them, then mark them as printed. Replies from the QR form appear here and as new clients.</p>
+      <p style="margin:0 0 8px;color:#4A5568;font-size:14px">New companies with a Romanian director, from Companies House. Print the letters for each group, post them, then mark them as printed. Replies from the QR form appear here and as new clients.</p>
+      <p style="margin:0 0 14px;font-size:14px"><b>Letters so far:</b> ${this.rows.filter(r => r.printed_at).length} printed · ${this.rows.filter(r => r.scan_count > 0).length} QR scanned · ${this.rows.filter(r => r.responded_at).length} replied · ${this.rows.filter(r => r.opted_out_at).length} opted out</p>
       <div class="page-toolbar" style="flex-wrap:wrap;gap:8px;align-items:center">
         <span style="font-size:13px;font-weight:600;color:#4A5568">Area:</span>
         ${[['in', 'My service area'], ['out', 'Outside my area'], ['all', 'Everywhere']].map(([v, l]) => `<button class="btn btn-sm ${this.area === v ? 'btn-primary' : 'btn-secondary'}" style="margin-left:0" data-area="${v}">${l}</button>`).join('')}
@@ -226,7 +228,7 @@ const LeadsPage = {
           ${[['newest', 'Newest first'], ['nearest', 'Nearest first']].map(([v, l]) => `<option value="${v}" ${this.sortBy === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
         <select id="lead-status" class="input input-select">
-          ${[['to_print', 'To print'], ['printed', 'Printed'], ['replied', 'Replied'], ['opted_out', 'Opted out'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${this.status === v ? 'selected' : ''}>${l}</option>`).join('')}
+          ${[['to_print', 'To print'], ['printed', 'Printed'], ['scanned', 'Scanned (QR opened)'], ['replied', 'Replied'], ['opted_out', 'Opted out'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${this.status === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
         <button id="lead-print" class="btn btn-primary" style="margin-left:auto">Print letters</button>
         <button id="lead-mark" class="btn btn-secondary">Mark as printed</button>
@@ -260,7 +262,7 @@ const LeadsPage = {
     const rows = this.visible();
     const wrap = document.getElementById('leads-table');
     if (!rows.length) { wrap.innerHTML = '<div class="empty-state" style="padding:24px;color:#4A5568">Nothing here.</div>'; this.updateButtons(); return; }
-    const pill = (s) => ({ to_print: '<span class="pill pill-amber">To print</span>', printed: '<span class="pill pill-grey">Printed</span>', replied: '<span class="pill pill-green">Replied</span>', opted_out: '<span class="pill pill-red">Opted out</span>' }[s]);
+    const pill = (s) => ({ to_print: '<span class="pill pill-amber">To print</span>', printed: '<span class="pill pill-grey">Printed</span>', scanned: '<span class="pill pill-blue">Scanned</span>', replied: '<span class="pill pill-green">Replied</span>', opted_out: '<span class="pill pill-red">Opted out</span>' }[s]);
     wrap.innerHTML = `<table class="data-table"><thead><tr>
       <th style="width:32px"><input type="checkbox" id="lead-all" aria-label="Select all"></th><th>Miles</th><th>Company</th><th>Romanian director(s)</th><th>SIC</th><th>Formed</th><th>Registered office</th><th>Code</th><th>Status</th></tr></thead><tbody>
       ${rows.map(r => `<tr>
@@ -272,7 +274,7 @@ const LeadsPage = {
         <td>${Fmt.date(r.date_of_creation)}</td>
         <td style="font-size:12px;max-width:260px">${Esc(r.registered_office)}${r.formation ? '<div style="color:#8A5A00;font-weight:600">Formation address' + (r.dir_formation && !r.ro_formation ? ' (director)' : '') + '</div>' : ''}</td>
         <td style="font-family:monospace">${Esc(r.letter_code || '')}</td>
-        <td>${pill(this.statusOf(r))}${r.client_id ? `<div><a href="#/clients/${r.client_id}" style="font-size:12px">Client →</a></div>` : ''}</td>
+        <td>${pill(this.statusOf(r))}${r.scan_count > 0 ? `<div style="font-size:12px;color:#4A5568">QR opened ${r.scan_count}× · ${Fmt.date(r.last_scanned_at)}</div>` : ''}${r.client_id ? `<div><a href="#/clients/${r.client_id}" style="font-size:12px">Client →</a></div>` : ''}</td>
       </tr>`).join('')}</tbody></table>`;
     wrap.querySelectorAll('.lead-cb').forEach(cb => cb.addEventListener('change', () => { cb.checked ? this.selected.add(cb.value) : this.selected.delete(cb.value); this.updateButtons(); }));
     document.getElementById('lead-all').addEventListener('change', (e) => {
