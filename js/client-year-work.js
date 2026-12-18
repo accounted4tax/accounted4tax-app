@@ -77,41 +77,68 @@ Object.assign(ClientPortalPanel, {
       return `${this.yearBlock(g, this.sel.yr, false, 'Documents')}${this.filingsBlock()}`;
     }
     const today = new Date().toISOString().slice(0, 10);
-    const g = this.pmOpen ? real.find(t => t.key === (this.sel || {}).svc) : null;
+    // 18 Dec 2026: three levels – service cards → that service's year cards → one year (buttons, shared files, uploads)
+    const dueOf = (t, y, I) => {
+      if (pmIsMtd(t.name) && this.mtd) {
+        const q = Object.values(this.mtd).flat().filter(m => m && !['submitted', 'final_declaration'].includes(m.status) && m.deadline).sort((a, b) => a.deadline < b.deadline ? -1 : 1)[0];
+        return q ? { date: q.deadline, label: `${pmQLabel(q.quarter)} · ` } : null;
+      }
+      if (I.row && I.ws !== 'submitted' && typeof pmServiceDeadline === 'function') { const d = pmServiceDeadline(I.row, this.client); if (d) return { date: d.date, label: '' }; }
+      return null;
+    };
+    const dueHtml = (d) => d ? `<span class="${d.date < today ? 'yw-late' : 'muted-line'}">${Esc(d.label)}${d.date < today ? 'overdue – ' : ''}due ${Fmt.date(d.date)}</span>` : '';
+    const wsPill = (I) => {
+      const ws = I.ws ? pmWsLabel(I.ws) : 'Not started';
+      const cls = I.ws === 'submitted' ? 'pill-green' : I.ws === 'sent_for_approval' || I.ws === 'awaiting_info' ? 'pill-amber' : I.ws === 'in_progress' ? 'pill-blue' : 'pill-grey';
+      return `<span class="pill ${cls}">${Esc(ws)}</span>`;
+    };
+    const waitingOf = (t, y) => { const J = this.yearInfo(t, y); return !!(J.openAp || J.asked.some(r => r.status === 'open')); };
+    const sel = this.sel || {};
+
+    // General documents (files not linked to a service)
+    if (this.pmOpen && loose && sel.svc === loose.key) {
+      return `<div class="yw-svc-top"><button type="button" class="yw-back" data-svc-back>← All services</button><h3 class="yw-svc-name">General documents</h3></div>
+        <p class="muted-line" style="font-size:12.5px;margin:0 0 8px;">Files not linked to a service.</p>
+        ${this.yearBlock(loose, null, false, 'General documents (not linked to a service)')}${this.filingsBlock()}`;
+    }
+    const g = this.pmOpen ? real.find(t => t.key === sel.svc) : null;
     if (g) {
       let ys = this.pmYears(g); if (!ys.length) ys = [g.years[0]];
-      if (!ys.includes(this.sel.yr)) this.sel.yr = this.pmFocus(g, ys);
-      const yb = ys.map(y => {
-        const J = this.yearInfo(g, y), waiting = J.openAp || J.asked.some(r => r.status === 'open');
-        const sub = J.ws === 'submitted' ? '✓ Submitted' : J.openAp ? 'Waiting for approval' : waiting ? 'Waiting for the client' : J.ws ? (pmWsLabel(J.ws)) : 'Current year';
-        return `<button type="button" class="yw-yb${waiting ? ' act' : J.ws === 'submitted' ? ' done' : ''}" data-yr="${Esc(y || '')}" aria-pressed="${y === this.sel.yr}"><b>${Esc(pmKeyLabel(y))}</b><small>${Esc(sub)}</small></button>`;
+      // one year open: everything for that year
+      if (this.pmYearOpen && ys.includes(sel.yr)) {
+        const I = this.yearInfo(g, sel.yr);
+        return `<div class="yw-svc-top"><button type="button" class="yw-back" data-yr-back>← ${Esc(g.name)} – all years</button>
+          <h3 class="yw-svc-name">${Esc(g.name)} · ${Esc(pmKeyLabel(sel.yr))} ${wsPill(I)}</h3></div>
+          ${this.yearBlock(g, sel.yr, false)}`;
+      }
+      // the service's years as cards (newest first)
+      const cards = ys.slice().reverse().map(y => {
+        const I = this.yearInfo(g, y), w = waitingOf(g, y);
+        return `<button type="button" class="yw-sc${w ? ' act' : ''}" data-yr-open="${Esc(y || '')}">
+          <span class="yw-sc-t"><b>${Esc(pmKeyLabel(y))}</b>${w ? ' <span class="pill pill-amber">Waiting for the client</span>' : ''}</span>
+          <span class="yw-sc-m">${wsPill(I)}</span>${dueHtml(dueOf(g, y, I))}<span class="yw-sc-go" aria-hidden="true">›</span></button>`;
       }).join('');
       return `<div class="yw-svc-top"><button type="button" class="yw-back" data-svc-back>← All services</button><h3 class="yw-svc-name">${Esc(g.name)}</h3></div>
-        ${ys.length > 1 || this.sel.yr ? `<div class="yw-ybs">${yb}</div>` : ''}
-        ${this.yearBlock(g, this.sel.yr, false)}`;
+        <div class="yw-grid">${cards}</div>`;
     }
+    // service cards only
     const card = (t) => {
       let ys = this.pmYears(t); if (!ys.length) ys = [t.years[0]];
       const fy = this.pmFocus(t, ys), I = this.yearInfo(t, fy);
-      const acts = ys.filter(y => { const J = this.yearInfo(t, y); return J.openAp || J.asked.some(r => r.status === 'open'); }).length;
-      let due = '';
-      if (pmIsMtd(t.name) && this.mtd) {
-        const q = Object.values(this.mtd).flat().filter(m => m && !['submitted', 'final_declaration'].includes(m.status) && m.deadline).sort((a, b) => a.deadline < b.deadline ? -1 : 1)[0];
-        if (q) due = `<span class="${q.deadline < today ? 'yw-late' : 'muted-line'}">${pmQLabel(q.quarter)} · ${q.deadline < today ? 'overdue – ' : ''}due ${Fmt.date(q.deadline)}</span>`;
-      } else if (I.row && I.ws !== 'submitted' && typeof pmServiceDeadline === 'function') {
-        const d = pmServiceDeadline(I.row, this.client); if (d) due = `<span class="${d.date < today ? 'yw-late' : 'muted-line'}">due ${Fmt.date(d.date)}</span>`;
-      }
-      const ws = I.ws ? (pmWsLabel(I.ws)) : 'Current year';
-      const cls = I.ws === 'submitted' ? 'pill-green' : I.ws === 'sent_for_approval' || I.ws === 'awaiting_info' ? 'pill-amber' : I.ws === 'in_progress' ? 'pill-blue' : 'pill-grey';
-      return `<button type="button" class="yw-sc${acts ? ' act' : ''}" data-svc-open="${Esc(t.key)}" data-yr0="${Esc(fy || '')}">
-        <span class="yw-sc-t"><b>${Esc(t.name)}</b>${acts ? ' <span class="pill pill-amber">Waiting for the client</span>' : ''}</span>
-        <span class="yw-sc-m">${fy ? `<b>${Esc(pmKeyLabel(fy))}</b>` : ''} <span class="pill ${cls}">${Esc(ws)}</span></span>
-        ${due}${ys.length > 1 ? `<span class="muted-line">${ys.length} years</span>` : ''}<span class="yw-sc-go" aria-hidden="true">›</span></button>`;
+      const acts = ys.filter(y => waitingOf(t, y)).length;
+      const dues = ys.map(y => dueOf(t, y, this.yearInfo(t, y))).filter(Boolean).sort((a, b) => a.date < b.date ? -1 : 1);
+      const d = dues[0];
+      const status = acts ? '<span class="pill pill-amber">Waiting for the client</span>' : wsPill(I);
+      const meta = [ys.length > 1 ? `${ys.length} years` : (fy ? pmKeyLabel(fy) : ''), d ? `${d.date < today ? 'overdue – ' : 'next '}due ${Fmt.date(d.date)}` : ''].filter(Boolean).join(' · ');
+      return `<button type="button" class="yw-sc${acts ? ' act' : ''}" data-svc-open="${Esc(t.key)}">
+        <span class="yw-sc-t"><b>${Esc(t.name)}</b></span><span class="yw-sc-m">${status}</span>
+        ${meta ? `<span class="${d && d.date < today ? 'yw-late' : 'muted-line'}">${Esc(meta)}</span>` : ''}<span class="yw-sc-go" aria-hidden="true">›</span></button>`;
     };
-    const looseHas = loose && this.docs.some(d => d.doc_group !== 'filings' && !this.tabs.ids[d.client_service_id]);
-    return `<div class="yw-grid">${real.map(card).join('')}</div>`
-      + (looseHas ? this.yearBlock(loose, null, false, 'General documents (not linked to a service)') : '')
-      + this.filingsBlock();
+    // general documents card: only for real files not linked to a service (ID, engagement letters and company filings live elsewhere)
+    const looseDocs = loose ? this.docs.filter(d => d.doc_group !== 'filings' && !this.tabs.ids[d.client_service_id] && !/^aml/.test(d.category || '') && d.category !== 'loe') : [];
+    const looseCard = looseDocs.length ? `<button type="button" class="yw-sc yw-sc-gen" data-svc-open="${Esc(loose.key)}"><span class="yw-sc-t"><b>General documents</b></span>
+      <span class="muted-line">${looseDocs.length} file${looseDocs.length === 1 ? '' : 's'} not linked to a service</span><span class="yw-sc-go" aria-hidden="true">›</span></button>` : '';
+    return `<div class="yw-grid">${real.map(card).join('')}${looseCard}</div>` + this.filingsBlock();
   },
 
   filingsBlock() {
@@ -302,8 +329,10 @@ Object.assign(ClientPortalPanel, {
       if (error) { alert('Could not save: ' + error.message); b.disabled = false; return; }
       reload();
     }));
-    C.querySelectorAll('[data-svc-open]').forEach(b => b.addEventListener('click', () => { this.pmOpen = true; this.sel = { svc: b.dataset.svcOpen, yr: b.dataset.yr0 || null }; this.act = null; this.draw(); const top = this.containerEl && this.containerEl.querySelector('.yw-svc-top'); if (top) top.scrollIntoView({ block: 'nearest' }); }));
-    C.querySelectorAll('[data-svc-back]').forEach(b => b.addEventListener('click', () => { this.pmOpen = false; this.act = null; this.draw(); }));
+    C.querySelectorAll('[data-yr-open]').forEach(b => b.addEventListener('click', () => { this.sel.yr = b.dataset.yrOpen || null; this.pmYearOpen = true; this.act = null; this.draw(); const top = this.containerEl && this.containerEl.querySelector('.yw-svc-top'); if (top) top.scrollIntoView({ block: 'nearest' }); }));
+    C.querySelectorAll('[data-yr-back]').forEach(b => b.addEventListener('click', () => { this.pmYearOpen = false; this.act = null; this.draw(); }));
+    C.querySelectorAll('[data-svc-open]').forEach(b => b.addEventListener('click', () => { this.pmOpen = true; this.pmYearOpen = false; this.sel = { svc: b.dataset.svcOpen, yr: null }; this.act = null; this.draw(); const top = this.containerEl && this.containerEl.querySelector('.yw-svc-top'); if (top) top.scrollIntoView({ block: 'nearest' }); }));
+    C.querySelectorAll('[data-svc-back]').forEach(b => b.addEventListener('click', () => { this.pmOpen = false; this.pmYearOpen = false; this.act = null; this.draw(); }));
     C.querySelectorAll('[data-col]').forEach(b => b.addEventListener('click', (e) => { if (e.target.closest('select')) return; this.setCol(b.dataset.col, !this.isCol(b.dataset.col)); this.draw(); }));
     C.querySelectorAll('[data-col-all]').forEach(b => b.addEventListener('click', () => { b.dataset.keys.split('~').forEach(k => this.setCol(k, b.dataset.colAll === '1')); this.draw(); }));
     C.querySelectorAll('[data-mtd-ref]').forEach(b => b.addEventListener('click', async () => {
