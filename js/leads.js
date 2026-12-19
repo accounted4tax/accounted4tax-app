@@ -172,6 +172,7 @@ const LeadsPage = {
       const t = el.querySelector('[aria-label="Where the leads come from"]'); if (t) { t.outerHTML = LeadSources.tabs(); LeadSources.bind(el); }
     }).catch(() => {});
     if (LeadSources.active === 'mileage') return MileageLeads.render();
+    if (LeadSources.active === 'dpc') return DpcLeads.render();
     el.innerHTML = LeadSources.tabs() + `<div class="page-loading">Loading leads…</div>`;
     const { data, error } = await sb.from('ch_report_rows')
       .select('company_number,company_name,date_of_creation,sic_codes,registered_office,romanian_directors,letter_code,letter_group,printed_at,responded_at,opted_out_at,client_id,ro_formation,dir_formation,status,miles,in_area,loc_postcode,scan_count,last_scanned_at')

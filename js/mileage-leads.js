@@ -1,4 +1,4 @@
-// Accounted4Tax Practice Manager — Leads: source tabs + Mileage Tracker sign-ups (Add-on 01).
+// Accounted4Tax Practice Manager — Leads: source tabs + Mileage Tracker sign-ups (Add-on 01). Director calculator tab: js/dpc-leads.js (Add-on 02).
 // Mileage data comes from mileage_admin_leads() (admin only): lead details, vehicles and business miles per month.
 // Individual trips are never shown here (promised in the tracker's privacy notice).
 
@@ -6,11 +6,12 @@ const LeadSources = {
   active: 'ch',
   counts: null,
   async loadCounts() {
-    const [ch, ml] = await Promise.all([
+    const [ch, ml, dpc] = await Promise.all([
       sb.from('ch_report_rows').select('company_number', { count: 'exact', head: true }).eq('status', 'checked').is('printed_at', null).is('responded_at', null).is('opted_out_at', null).eq('in_area', true),
       sb.from('app_profiles').select('user_id', { count: 'exact', head: true }).eq('source_tool', 'mileage'),
+      sb.from('dpc_submissions').select('id', { count: 'exact', head: true }).is('anonymised_at', null), // Add-on 02 (no count until its table exists)
     ]);
-    this.counts = { ch: ch.count, mileage: ml.count };
+    this.counts = { ch: ch.count, mileage: ml.count, dpc: dpc.error ? null : dpc.count };
   },
   tabs() {
     const c = this.counts || {};
@@ -18,6 +19,7 @@ const LeadSources = {
     return `<div class="page-toolbar" role="tablist" aria-label="Where the leads come from" style="flex-wrap:wrap;gap:8px;border-bottom:1px solid var(--border);padding-bottom:12px;margin-bottom:14px">
       ${tab('ch', 'Companies House (Romanian directors)', c.ch, 'Letters to print in your area')}
       ${tab('mileage', 'Mileage Tracker', c.mileage, 'People who signed up to the free mileage tracker')}
+      ${tab('dpc', 'Director calculator', c.dpc, 'People who used the director salary and dividend calculator')}
     </div>`;
   },
   bind(el) {
