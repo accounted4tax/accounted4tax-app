@@ -6,10 +6,12 @@ const SettingsPage = {
     App.content().innerHTML = `
       <div class="page-header"><h1>Settings</h1></div>
       <div class="pm-card" id="set-drive"><p class="muted-line">Loading…</p></div>
-      <div class="pm-card" id="set-rates" style="margin-top:16px"><p class="muted-line">Loading…</p></div>`;
+      <div class="pm-card" id="set-rates" style="margin-top:16px"><p class="muted-line">Loading…</p></div>
+      <div class="pm-card" id="set-general-rates" style="margin-top:16px"><p class="muted-line">Loading…</p></div>`;
     this.flash = null;
     this.drawDrive();
     TaxRates.draw();
+    if (typeof GeneralRates !== 'undefined') GeneralRates.draw();
   },
   async call(action) {
     const res = await sb.functions.invoke('drive-sync', { body: { action } });
